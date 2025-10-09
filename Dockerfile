@@ -32,10 +32,9 @@ RUN pip install --no-cache-dir uv
 
 WORKDIR /app
 
-COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-dev
-
+COPY pyproject.toml uv.lock design.md ./
 COPY src ./src
+RUN uv sync --frozen --no-dev
 
 ENV PYTHONPATH=/app/src \
     SCRAPER_HEADLESS=true
