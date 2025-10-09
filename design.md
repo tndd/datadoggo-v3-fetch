@@ -1,61 +1,49 @@
-# datadoggo-v3
-rssを元にニュースを取得する。
-データの取得には、bot対策を回避するため`pydoll`を使用する。
+# datadoggo-v3-scraper
+汎用的に使えるbot対策をすり抜けるクローリングapiサーバー
+コンテナ化して使いまわせるようにする
 
-# テーブル定義
 
-## queue
+# エンドポイント
+POST /scrape
+  Request:  {"url": "https://example.com", "wait_for_selector":
+"article", "timeout": 30}
+  Response: {"html": "...", "status_code": 200, "title": "..."}
 
-HTTPリクエストの進捗管理テーブル。
+GET /health
+  Response: {"status": "ok"}
 
-| name        | type        | description                                        |
-| ----------- | ----------- | -------------------------------------------------- |
-| id          | text, PK    | URLのhash                                          |
-| url         | text        | 記事のURL                                          |
-| status_code | int?        | HTTPステータスコード                               |
-| created_at  | timestamptz | レコードの生成日時(UTC), rssのpub_dateはここに入る |
-| updated_at  | timestamptz | レコードの最終更新日時(UTC)                        |
-| description | text?       | 記事の説明。記事のタイトルや注釈など               |
-| group       | text        | グループ名。どこの情報源からやってきたのかを表す   |
+# プロジェクト構造 (srcレイアウト)
+```
+datadoggo-v3-scraper/
+├── src/
+│   └── scraper_api/
+│       ├── __init__.py
+│       ├── main.py              # FastAPIアプリケーション
+│       ├── scraper.py           # pydollラッパー
+│       ├── models.py            # Pydanticモデル(Request/Response)
+│       └── config.py            # 設定
+├── tests/
+│   ├── __init__.py
+│   └── test_scraper.py
+├── Dockerfile
+├── docker-compose.yml
+├── pyproject.toml
+├── .dockerignore
+├── .gitignore
+└── design.md
+```
 
-## article_data
+# 技術スタック
 
-記事を保存する。
+- FastAPI: 非同期対応、自動ドキュメント生成
+- pydoll-python: スクレイピング
+- uvicorn: ASGIサーバー
+- pydantic: バリデーション
+- pytest + pytest-asyncio: テスト
 
-圧縮形式はBrotli。
+# 実装の注意点
 
-| name               | type        | description      |
-| ------------------ | ----------- | ---------------- |
-| queue_id           | uuid, PK    | queueに紐付くidi |
-| created_at         | timestamptz | 作成日時         |
-| updated_at         | timestamptz | 更新日時         |
-| content_compressed | bytea       | 圧縮されたhtml   |
-
-## rss_source
-
-これはテーブルではなくyaml形式で表現される。理由は編集をしやすくするため。
-
-実質的にgroupとnameの複合キー。繰り返すがこれはあえてテーブルとして表現してるだけだぞ。
-
-| name  | type     | description |
-| ----- | -------- | ----------- |
-| group | text, PK | グループ名  |
-| name  | text, PK | rssの名前   |
-| url   | text     | rssのurl    |
-
-# ドメインモデル
-
-## Article
-
-`queue`に`aticle_data`をjoinしたもの。
-無駄な絡むは省き、joinに成功したものだけを残す。
-
-| name        | type       | description                    |
-| ----------- | ---------- | ------------------------------ |
-| id          | text(PK)   | URLのhash                      |
-| url         | text       | 記事のURL                      |
-| content     | text       | 記事の内容                     |
-| group       | text       | グループ名                     |
-| created_at  | timestampz | レコードの生成日時(UTC)        |
-| updated_at  | timestampz | レコードの最終更新日時(UTC)    |
-| description | text?      | 説明。記事のタイトルや注釈など |
+1. ブラウザインスタンス管理: 起動コストが高いため、lifespanイベントで管理
+2. タイムアウト: デフォルト30秒、カスタマイズ可能
+3. エラーハンドリング: bot検出、タイムアウト、404など
+4. ヘルスチェック: コンテナ用にGET /health
