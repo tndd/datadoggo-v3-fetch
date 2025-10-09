@@ -24,6 +24,7 @@
   docker compose up --build
   ```
   DockerfileにはChromiumや必要ライブラリが含まれるため、ホスト側の追加セットアップは不要です。
+  - `docker-compose.yml` では `SCRAPER_CHROME_EXECUTABLE_PATH=/usr/bin/chromium` を指定しており、コンテナ内のChromiumバイナリを明示しています。別ベースイメージを使う場合は適宜パスを変更してください。
 
 ## エンドポイント使用例
 

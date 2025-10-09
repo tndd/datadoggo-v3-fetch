@@ -8,3 +8,4 @@ services:
     environment:
       SCRAPER_HEADLESS: "true"
       SCRAPER_MAX_CONCURRENCY: "2"
+      SCRAPER_CHROME_EXECUTABLE_PATH: "/usr/bin/chromium"
