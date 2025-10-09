@@ -1,0 +1,10 @@
+version: "3.9"
+
+services:
+  scraper:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      SCRAPER_HEADLESS: "true"
+      SCRAPER_MAX_CONCURRENCY: "2"
