@@ -181,6 +181,10 @@ class FetcherService:
         await tab.enable_network_events()
 
         async def _network_listener(event: Mapping[str, object]) -> None:
+            # docs:
+            # リダイレクトチェーン中の全てのDocumentイベントを追跡し、
+            # 最終的なステータスコードを取得するため、futureを常に更新する
+            nonlocal response_future
             params_obj_raw = event.get("params")
             if not isinstance(params_obj_raw, Mapping):
                 return
@@ -193,7 +197,11 @@ class FetcherService:
             if not isinstance(resource_type, str) or resource_type != "Document":
                 return
             status_value_raw = response_obj.get("status")
-            if isinstance(status_value_raw, (int, float)) and not response_future.done():
+            if isinstance(status_value_raw, (int, float)):
+                # 最終ページのステータスを取得するため、既に解決済みでも上書きする
+                if response_future.done():
+                    # 既存のfutureは捨てて新しいものを作成
+                    response_future = loop.create_future()
                 response_future.set_result(int(status_value_raw))
 
         try:

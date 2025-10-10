@@ -43,6 +43,7 @@ class _FakeTab:
         self._callback_seq = 0
         self._current_url = "about:blank"
         self.reset_calls = 0
+        self.simulate_redirect = False  # テストから設定できるようpublicに
 
     async def enable_network_events(self) -> None:
         """pydoll互換のダミー実装。"""
@@ -116,13 +117,24 @@ class _FakeTab:
         """クローズ呼び出しを無視。"""
 
     async def _emit_network_response(self) -> None:
+        # リダイレクトをシミュレートする場合、301→200の順でイベント発火
+        if self.simulate_redirect:
+            redirect_event = {
+                "params": {
+                    "response": {"status": 301},
+                    "type": "Document",
+                }
+            }
+            for callback in list(self._callbacks.values()):
+                await callback(redirect_event)
+
+        # 最終ページのイベント
         event = {
             "params": {
                 "response": {"status": self._status_code},
                 "type": "Document",
             }
         }
-        # 実装簡略のため逐次awaitする。
         for callback in list(self._callbacks.values()):
             await callback(event)
 
@@ -246,3 +258,37 @@ async def test_fetch_navigation_timeout() -> None:
             await service.fetch(request)
     finally:
         await service.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_fetch_with_redirect() -> None:
+    # docs:
+    # - 目的: HTTPリダイレクト時に最終ページのステータスコードを返すこと
+    # - 検証観点: 301→200のリダイレクトで200が返ることを確認
+    tab = _FakeTab(
+        html="<html><body>redirected</body></html>",
+        final_url="https://example.com/new",
+        status_code=200,
+        title="New Page",
+    )
+    # リダイレクトをシミュレート: 301→200の順でイベント発火
+    tab.simulate_redirect = True
+    service = _build_service(tab)
+    await service.startup()
+    try:
+        request = FetchRequest.model_validate(
+            {
+                "url": "https://example.com/old",
+                "wait_for_selector": None,
+                "timeout": 5.0,
+            }
+        )
+        response = await service.fetch(request)
+    finally:
+        await service.shutdown()
+
+    # 最終ページのステータスコード（200）が返ることを確認
+    assert response.status_code == 200
+    assert response.html == "<html><body>redirected</body></html>"
+    assert str(response.final_url) == "https://example.com/new"
+    assert response.title == "New Page"
