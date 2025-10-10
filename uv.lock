@@ -235,7 +235,7 @@ wheels = [
 ]
 
 [[package]]
-name = "datadoggo-v3-scraper"
+name = "datadoggo-v3-fetch"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [

@@ -1,7 +1,5 @@
-version: "3.9"
-
 services:
-  scraper:
+  fetch:
     build: .
     ports:
       - "8000:8000"

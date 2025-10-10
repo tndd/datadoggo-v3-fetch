@@ -1,4 +1,4 @@
-# datadoggo-v3-scraper
+# datadoggo-v3-fetch
 汎用的に使えるbot対策をすり抜けるクローリングapiサーバー
 コンテナ化して使いまわせるようにする
 
@@ -14,7 +14,7 @@ GET /health
 
 # プロジェクト構造 (srcレイアウト)
 ```
-datadoggo-v3-scraper/
+datadoggo-v3-fetch/
 ├── src/
 │   └── scraper_api/
 │       ├── __init__.py

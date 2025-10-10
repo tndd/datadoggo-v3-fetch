@@ -1,7 +1,0 @@
-design.md
-pyproject.toml
-src/datadoggo_v3_scraper.egg-info/PKG-INFO
-src/datadoggo_v3_scraper.egg-info/SOURCES.txt
-src/datadoggo_v3_scraper.egg-info/dependency_links.txt
-src/datadoggo_v3_scraper.egg-info/requires.txt
-src/datadoggo_v3_scraper.egg-info/top_level.txt
