@@ -16,7 +16,11 @@ from .fetcher import (
     NavigationTimeoutError,
     SelectorTimeoutError,
 )
+from .logger import configure_logging, get_logger
+from .logger.middleware import RequestLoggingMiddleware
 from .models import ErrorResponse, FetchRequest, FetchResponse
+
+logger = get_logger(__name__)
 
 
 @asynccontextmanager
@@ -24,12 +28,23 @@ async def lifespan(app: FastAPI):
     """アプリ全体のライフサイクル管理。"""
 
     settings = get_settings()
+
+    # ロギング設定
+    configure_logging(
+        log_level=settings.log_level,
+        log_format=settings.log_format,
+        log_file_path=settings.log_file_path,
+    )
+    logger.info("application_startup", version=__version__)
+
+    # フェッチャー起動
     fetcher = FetcherService(settings=settings)
     await fetcher.startup()
     app.state.fetcher = fetcher
     try:
         yield
     finally:
+        logger.info("application_shutdown")
         await fetcher.shutdown()
 
 
@@ -39,6 +54,9 @@ app = FastAPI(
     summary="汎用bot対策を考慮したフェッチAPI",
     lifespan=lifespan,
 )
+
+# リクエストログミドルウェアを追加
+app.add_middleware(RequestLoggingMiddleware)
 
 
 def get_fetcher_service(request: Request) -> FetcherService:
@@ -82,21 +100,45 @@ async def fetch_endpoint(
     try:
         return await fetcher.fetch(payload)
     except SelectorTimeoutError as exc:
+        logger.error(
+            "fetch_endpoint_error",
+            error_type="SelectorTimeoutError",
+            url=str(payload.url),
+            detail=str(exc),
+        )
         raise HTTPException(
             status_code=status.HTTP_408_REQUEST_TIMEOUT,
             detail=str(exc),
         ) from exc
     except NavigationTimeoutError as exc:
+        logger.error(
+            "fetch_endpoint_error",
+            error_type="NavigationTimeoutError",
+            url=str(payload.url),
+            detail=str(exc),
+        )
         raise HTTPException(
             status_code=status.HTTP_504_GATEWAY_TIMEOUT,
             detail=str(exc),
         ) from exc
     except BrowserNotReadyError as exc:
+        logger.error(
+            "fetch_endpoint_error",
+            error_type="BrowserNotReadyError",
+            url=str(payload.url),
+            detail=str(exc),
+        )
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=str(exc),
         ) from exc
     except FetcherError as exc:
+        logger.error(
+            "fetch_endpoint_error",
+            error_type="FetcherError",
+            url=str(payload.url),
+            detail=str(exc),
+        )
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=str(exc),

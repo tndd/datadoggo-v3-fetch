@@ -65,7 +65,15 @@ class Settings(BaseSettings):
     )
     log_level: Literal["debug", "info", "warning", "error"] = Field(
         default="info",
-        description="フェッチャー内部ログの最小レベル",
+        description="ログ出力の最小レベル",
+    )
+    log_format: Literal["json", "text"] = Field(
+        default="json",
+        description="ログ出力フォーマット(json/text)",
+    )
+    log_file_path: str | None = Field(
+        default=None,
+        description="ログファイルパス。未設定なら標準出力のみ",
     )
 
 

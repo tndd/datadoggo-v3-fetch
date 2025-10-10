@@ -7,4 +7,5 @@ Description-Content-Type: text/markdown
 Requires-Dist: fastapi>=0.118.2
 Requires-Dist: pydantic-settings>=2.11.0
 Requires-Dist: pydoll-python>=2.9.0
+Requires-Dist: structlog
 Requires-Dist: uvicorn[standard]>=0.37.0
