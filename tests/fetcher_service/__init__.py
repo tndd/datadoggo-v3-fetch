@@ -1,0 +1,1 @@
+"""ScraperService向けテストモジュール。"""

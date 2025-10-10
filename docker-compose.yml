@@ -1,0 +1,9 @@
+services:
+  fetch:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      FETCHER_HEADLESS: "true"
+      FETCHER_MAX_CONCURRENCY: "2"
+      FETCHER_CHROME_EXECUTABLE_PATH: "/usr/bin/chromium"
