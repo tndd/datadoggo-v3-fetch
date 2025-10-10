@@ -4,6 +4,6 @@ services:
     ports:
       - "8000:8000"
     environment:
-      SCRAPER_HEADLESS: "true"
-      SCRAPER_MAX_CONCURRENCY: "2"
-      SCRAPER_CHROME_EXECUTABLE_PATH: "/usr/bin/chromium"
+      FETCHER_HEADLESS: "true"
+      FETCHER_MAX_CONCURRENCY: "2"
+      FETCHER_CHROME_EXECUTABLE_PATH: "/usr/bin/chromium"

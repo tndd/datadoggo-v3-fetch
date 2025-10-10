@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     """環境変数をもとにFastAPIアプリの挙動を制御する設定。"""
 
     model_config = SettingsConfigDict(
-        env_prefix="SCRAPER_",
+        env_prefix="FETCHER_",
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
@@ -37,7 +37,7 @@ class Settings(BaseSettings):
         default=2,
         ge=1,
         le=6,
-        description="同時スクレイピング処理数の上限",
+        description="同時フェッチ処理数の上限",
     )
     user_agent: str | None = Field(
         default=None,
@@ -65,7 +65,7 @@ class Settings(BaseSettings):
     )
     log_level: Literal["debug", "info", "warning", "error"] = Field(
         default="info",
-        description="スクレイパー内部ログの最小レベル",
+        description="フェッチャー内部ログの最小レベル",
     )
 
 

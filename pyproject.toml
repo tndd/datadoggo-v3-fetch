@@ -1,7 +1,7 @@
 [project]
 name = "datadoggo-v3-fetch"
 version = "0.1.0"
-description = "汎用bot対策を考慮したスクレイピングAPIサーバー"
+description = "汎用bot対策を考慮したフェッチAPIサーバー"
 readme = "design.md"
 requires-python = ">=3.10"
 dependencies = [
@@ -20,7 +20,7 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["scraper_api*"]
+include = ["fetch_api*"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

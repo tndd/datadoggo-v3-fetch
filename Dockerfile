@@ -37,8 +37,8 @@ COPY src ./src
 RUN uv sync --frozen --no-dev
 
 ENV PYTHONPATH=/app/src \
-    SCRAPER_HEADLESS=true
+    FETCHER_HEADLESS=true
 
 EXPOSE 8000
 
-CMD ["uv", "run", "uvicorn", "scraper_api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uv", "run", "uvicorn", "fetch_api.main:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -5,8 +5,8 @@ from datetime import datetime
 from pydantic import AnyHttpUrl, BaseModel, Field, HttpUrl
 
 
-class ScrapeRequest(BaseModel):
-    """スクレイピングAPIへの入力。"""
+class FetchRequest(BaseModel):
+    """フェッチAPIへの入力。"""
 
     url: HttpUrl = Field(description="取得対象のURL")
     wait_for_selector: str | None = Field(
@@ -21,8 +21,8 @@ class ScrapeRequest(BaseModel):
     )
 
 
-class ScrapeResponse(BaseModel):
-    """スクレイプ結果。"""
+class FetchResponse(BaseModel):
+    """フェッチ結果。"""
 
     html: str = Field(description="取得したHTML全文")
     status_code: int = Field(description="メインドキュメントのHTTPステータスコード")

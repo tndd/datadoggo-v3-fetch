@@ -1,4 +1,4 @@
-"""pydollを用いたスクレイピング実装。"""
+"""pydollを用いたフェッチ処理の実装。"""
 
 from __future__ import annotations
 
@@ -18,28 +18,28 @@ from pydoll.browser.tab import Tab
 from pydoll.exceptions import ElementNotFound, PageLoadTimeout, WaitElementTimeout
 
 from .config import Settings
-from .models import ScrapeRequest, ScrapeResponse
+from .models import FetchRequest, FetchResponse
 
 
-class ScraperError(RuntimeError):
-    """スクレイパーで発生した想定内エラー。"""
+class FetcherError(RuntimeError):
+    """フェッチャーで発生した想定内エラー。"""
 
 
-class BrowserNotReadyError(ScraperError):
+class BrowserNotReadyError(FetcherError):
     """ブラウザが初期化されていない場合のエラー。"""
 
 
-class NavigationTimeoutError(ScraperError):
+class NavigationTimeoutError(FetcherError):
     """ページ遷移でタイムアウトした場合のエラー。"""
 
 
-class SelectorTimeoutError(ScraperError):
+class SelectorTimeoutError(FetcherError):
     """指定したセレクタが時間内に出現しなかった場合のエラー。"""
 
 
 @dataclass(slots=True)
-class _ScrapeResult:
-    """内部処理で利用するスクレイプ結果。"""
+class _FetchResult:
+    """内部処理で利用するフェッチ結果。"""
 
     html: str
     status_code: int
@@ -71,8 +71,8 @@ class BrowserProtocol(Protocol):
 BrowserFactory = Callable[[], BrowserProtocol]
 
 
-class ScraperService:
-    """FastAPIから呼び出されるスクレイピングサービス。"""
+class FetcherService:
+    """FastAPIから呼び出されるフェッチサービス。"""
 
     def __init__(
         self,
@@ -133,7 +133,7 @@ class ScraperService:
 
             self._started = False
 
-    async def scrape(self, payload: ScrapeRequest) -> ScrapeResponse:
+    async def fetch(self, payload: FetchRequest) -> FetchResponse:
         """入力に従ってHTMLを取得し、Pydanticレスポンスへまとめる。"""
 
         if not self._started or self._browser is None:
@@ -154,7 +154,7 @@ class ScraperService:
 
         elapsed_ms = raw_result.elapsed_ms
         timestamp = datetime.now(tz=timezone.utc)
-        return ScrapeResponse.model_validate(
+        return FetchResponse.model_validate(
             {
                 "html": raw_result.html,
                 "status_code": raw_result.status_code,
@@ -169,10 +169,10 @@ class ScraperService:
         self,
         *,
         tab: Tab,
-        payload: ScrapeRequest,
+        payload: FetchRequest,
         timeout_seconds: float,
-    ) -> _ScrapeResult:
-        """タブを使って実際のスクレイピングを行う。"""
+    ) -> _FetchResult:
+        """タブを使って実際のフェッチ処理を行う。"""
 
         loop = asyncio.get_running_loop()
         start_time = time.perf_counter()
@@ -249,7 +249,7 @@ class ScraperService:
             title = title_value if isinstance(title_value, str) else None
             elapsed_ms = (time.perf_counter() - start_time) * 1000
 
-            return _ScrapeResult(
+            return _FetchResult(
                 html=html,
                 status_code=status_code or 0,
                 title=title,

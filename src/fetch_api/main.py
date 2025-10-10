@@ -9,14 +9,14 @@ from fastapi import Depends, FastAPI, HTTPException, Request, status
 
 from . import __version__
 from .config import get_settings
-from .models import ErrorResponse, ScrapeRequest, ScrapeResponse
-from .scraper import (
+from .fetcher import (
     BrowserNotReadyError,
+    FetcherError,
+    FetcherService,
     NavigationTimeoutError,
-    ScraperError,
-    ScraperService,
     SelectorTimeoutError,
 )
+from .models import ErrorResponse, FetchRequest, FetchResponse
 
 
 @asynccontextmanager
@@ -24,31 +24,31 @@ async def lifespan(app: FastAPI):
     """アプリ全体のライフサイクル管理。"""
 
     settings = get_settings()
-    scraper = ScraperService(settings=settings)
-    await scraper.startup()
-    app.state.scraper = scraper
+    fetcher = FetcherService(settings=settings)
+    await fetcher.startup()
+    app.state.fetcher = fetcher
     try:
         yield
     finally:
-        await scraper.shutdown()
+        await fetcher.shutdown()
 
 
 app = FastAPI(
-    title="datadoggo v3 scraper",
+    title="datadoggo-v3-fetch",
     version=__version__,
-    summary="汎用bot対策を考慮したスクレイピングAPI",
+    summary="汎用bot対策を考慮したフェッチAPI",
     lifespan=lifespan,
 )
 
 
-def get_scraper_service(request: Request) -> ScraperService:
-    """FastAPIの依存性としてスクレイパーを取り出す。"""
+def get_fetcher_service(request: Request) -> FetcherService:
+    """FastAPIの依存性としてフェッチャーを取り出す。"""
 
-    scraper: ScraperService = request.app.state.scraper
-    return scraper
+    fetcher: FetcherService = request.app.state.fetcher
+    return fetcher
 
 
-ScraperDep = Annotated[ScraperService, Depends(get_scraper_service)]
+FetcherDep = Annotated[FetcherService, Depends(get_fetcher_service)]
 
 
 @app.get(
@@ -63,24 +63,24 @@ async def health() -> dict[str, str]:
 
 
 @app.post(
-    "/scrape",
-    response_model=ScrapeResponse,
+    "/fetch",
+    response_model=FetchResponse,
     responses={
         status.HTTP_408_REQUEST_TIMEOUT: {"model": ErrorResponse},
         status.HTTP_502_BAD_GATEWAY: {"model": ErrorResponse},
         status.HTTP_503_SERVICE_UNAVAILABLE: {"model": ErrorResponse},
         status.HTTP_504_GATEWAY_TIMEOUT: {"model": ErrorResponse},
     },
-    tags=["scrape"],
+    tags=["fetch"],
 )
-async def scrape_endpoint(
-    payload: ScrapeRequest,
-    scraper: ScraperDep,
-) -> ScrapeResponse:
-    """指定URLをスクレイピングして結果を返す。"""
+async def fetch_endpoint(
+    payload: FetchRequest,
+    fetcher: FetcherDep,
+) -> FetchResponse:
+    """指定URLをフェッチして結果を返す。"""
 
     try:
-        return await scraper.scrape(payload)
+        return await fetcher.fetch(payload)
     except SelectorTimeoutError as exc:
         raise HTTPException(
             status_code=status.HTTP_408_REQUEST_TIMEOUT,
@@ -96,7 +96,7 @@ async def scrape_endpoint(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=str(exc),
         ) from exc
-    except ScraperError as exc:
+    except FetcherError as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=str(exc),

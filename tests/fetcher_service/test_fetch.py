@@ -1,4 +1,4 @@
-"""ScraperService.scrapeの単体テスト群。"""
+"""FetcherService.fetchの単体テスト群。"""
 
 from __future__ import annotations
 
@@ -10,18 +10,18 @@ import pytest
 from pydoll.browser.tab import Tab
 from pydoll.exceptions import PageLoadTimeout, WaitElementTimeout
 
-from scraper_api.config import Settings
-from scraper_api.models import ScrapeRequest
-from scraper_api.scraper import (
+from fetch_api.config import Settings
+from fetch_api.fetcher import (
     BrowserProtocol,
+    FetcherService,
     NavigationTimeoutError,
-    ScraperService,
     SelectorTimeoutError,
 )
+from fetch_api.models import FetchRequest
 
 
 class _FakeTab:
-    """ScraperService内で利用されるTabのスタブ。"""
+    """FetcherService内で利用されるTabのスタブ。"""
 
     def __init__(
         self,
@@ -128,7 +128,7 @@ class _FakeTab:
 
 
 class _FakeChrome:
-    """ScraperServiceのbrowser_factory差し替え用スタブ。"""
+    """FetcherServiceのbrowser_factory差し替え用スタブ。"""
 
     def __init__(self, tab: _FakeTab) -> None:
         self._tab = tab
@@ -151,16 +151,16 @@ class _FakeChrome:
         return cast(Tab, self._tab)
 
 
-def _build_service(tab: _FakeTab) -> ScraperService:
+def _build_service(tab: _FakeTab) -> FetcherService:
     settings = Settings()
     def factory() -> BrowserProtocol:
         return cast(BrowserProtocol, _FakeChrome(tab))
 
-    return ScraperService(settings=settings, browser_factory=factory)
+    return FetcherService(settings=settings, browser_factory=factory)
 
 
 @pytest.mark.asyncio
-async def test_scrape_success() -> None:
+async def test_fetch_success() -> None:
     # docs:
     # - 目的: 正常系でHTMLやメタ情報が期待通り返ることを確認する
     # - 検証観点: ステータスコード・タイトル・最終URL・リセット処理の実行
@@ -173,14 +173,14 @@ async def test_scrape_success() -> None:
     service = _build_service(tab)
     await service.startup()
     try:
-        request = ScrapeRequest.model_validate(
+        request = FetchRequest.model_validate(
             {
                 "url": "https://example.com",
                 "wait_for_selector": None,
                 "timeout": 5.0,
             }
         )
-        response = await service.scrape(request)
+        response = await service.fetch(request)
     finally:
         await service.shutdown()
 
@@ -193,7 +193,7 @@ async def test_scrape_success() -> None:
 
 
 @pytest.mark.asyncio
-async def test_scrape_selector_timeout() -> None:
+async def test_fetch_selector_timeout() -> None:
     # docs:
     # - 目的: セレクタ待機失敗時にSelectorTimeoutErrorへ変換されること
     # - 検証観点: WaitElementTimeoutの伝播とタブリセットの実行
@@ -206,7 +206,7 @@ async def test_scrape_selector_timeout() -> None:
     service = _build_service(tab)
     await service.startup()
     try:
-        request = ScrapeRequest.model_validate(
+        request = FetchRequest.model_validate(
             {
                 "url": "https://example.com",
                 "wait_for_selector": "#content",
@@ -214,7 +214,7 @@ async def test_scrape_selector_timeout() -> None:
             }
         )
         with pytest.raises(SelectorTimeoutError):
-            await service.scrape(request)
+            await service.fetch(request)
     finally:
         await service.shutdown()
 
@@ -222,7 +222,7 @@ async def test_scrape_selector_timeout() -> None:
 
 
 @pytest.mark.asyncio
-async def test_scrape_navigation_timeout() -> None:
+async def test_fetch_navigation_timeout() -> None:
     # docs:
     # - 目的: ページ遷移がタイムアウトした場合にNavigationTimeoutErrorが送出されること
     # - 検証観点: PageLoadTimeoutが正しくラップされるか
@@ -235,7 +235,7 @@ async def test_scrape_navigation_timeout() -> None:
     service = _build_service(tab)
     await service.startup()
     try:
-        request = ScrapeRequest.model_validate(
+        request = FetchRequest.model_validate(
             {
                 "url": "https://example.com",
                 "wait_for_selector": None,
@@ -243,6 +243,6 @@ async def test_scrape_navigation_timeout() -> None:
             }
         )
         with pytest.raises(NavigationTimeoutError):
-            await service.scrape(request)
+            await service.fetch(request)
     finally:
         await service.shutdown()
