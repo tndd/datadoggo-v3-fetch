@@ -9,6 +9,7 @@ from typing import Literal
 import structlog
 
 from .formatters import add_logger_name, add_timestamp, rename_event_key
+from .handlers import AsyncWebhookHandler
 
 
 def configure_logging(
@@ -38,25 +39,33 @@ def configure_logging(
         level=numeric_level,
         stream=sys.stdout,
     )
+    root_logger = logging.getLogger()
+
+    # 冪等性を担保するため、以前追加したハンドラをクリーンアップ
+    for handler in list(root_logger.handlers):
+        if isinstance(handler, AsyncWebhookHandler):
+            root_logger.removeHandler(handler)
+        elif getattr(handler, "_fetcher_managed_file", False):
+            root_logger.removeHandler(handler)
+            handler.close()
 
     # ファイルハンドラの追加
     if log_file_path:
         file_handler = logging.FileHandler(log_file_path, encoding="utf-8")
         file_handler.setLevel(numeric_level)
         file_handler.setFormatter(logging.Formatter("%(message)s"))
-        logging.getLogger().addHandler(file_handler)
+        file_handler._fetcher_managed_file = True  # type: ignore[attr-defined]  # 再設定時の識別用フラグ
+        root_logger.addHandler(file_handler)
 
     # Webhookハンドラの追加
     if webhook_urls:
-        from .handlers import AsyncWebhookHandler
-
         for webhook_url in webhook_urls:
             webhook_handler = AsyncWebhookHandler(
                 webhook_url=webhook_url,
                 min_level=webhook_min_level,
                 timeout=webhook_timeout,
             )
-            logging.getLogger().addHandler(webhook_handler)
+            root_logger.addHandler(webhook_handler)
 
     # structlogのプロセッサチェーン構築
     processors: list[structlog.types.Processor] = [

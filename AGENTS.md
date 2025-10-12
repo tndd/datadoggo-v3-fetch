@@ -20,3 +20,8 @@
   - README.mdにログ・Webhook機能の詳細な使用方法を追記
   - ミドルウェアのエラーハンドリング修正（try/finally でコンテキストリーク防止）
   - エラー時もrequest_failedログを出力し、必ずコンテキストをクリア
+- 2025-10-12: fetch処理とロギングの仕様遵守を強化
+  - selector_wait_timeout設定を反映し、リクエスト個別timeoutと切替可能に調整
+  - FetcherServiceスタブとテストを拡充（未起動ガード、タイムアウト検証など）
+  - FastAPIエンドポイントテストをlifespan経由での検証に変更
+  - configure_loggingを冪等化しWebhook/Fileハンドラ重複を防止、対応テストを追加
