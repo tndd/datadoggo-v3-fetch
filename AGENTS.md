@@ -18,3 +18,5 @@
   - httpxを本番依存に追加、respxをdev依存に追加
   - Webhook統合テスト実装（実際のHTTP送信を検証）
   - README.mdにログ・Webhook機能の詳細な使用方法を追記
+  - ミドルウェアのエラーハンドリング修正（try/finally でコンテキストリーク防止）
+  - エラー時もrequest_failedログを出力し、必ずコンテキストをクリア

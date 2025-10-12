@@ -34,20 +34,36 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
             client_host=request.client.host if request.client else None,
         )
 
-        # リクエスト処理
-        response = await call_next(request)
+        try:
+            # リクエスト処理
+            response = await call_next(request)
 
-        # レスポンス情報をログ出力
-        elapsed_ms = (time.perf_counter() - start_time) * 1000
-        logger.info(
-            "request_completed",
-            method=request.method,
-            path=request.url.path,
-            status_code=response.status_code,
-            elapsed_ms=round(elapsed_ms, 2),
-        )
+            # レスポンス情報をログ出力
+            elapsed_ms = (time.perf_counter() - start_time) * 1000
+            logger.info(
+                "request_completed",
+                method=request.method,
+                path=request.url.path,
+                status_code=response.status_code,
+                elapsed_ms=round(elapsed_ms, 2),
+            )
 
-        # コンテキストをクリア
-        structlog.contextvars.clear_contextvars()
+            return response
 
-        return response
+        except Exception as exc:
+            # エラー時もログを出力
+            elapsed_ms = (time.perf_counter() - start_time) * 1000
+            logger.error(
+                "request_failed",
+                method=request.method,
+                path=request.url.path,
+                elapsed_ms=round(elapsed_ms, 2),
+                error_type=type(exc).__name__,
+                error_message=str(exc),
+                exc_info=exc,
+            )
+            raise
+
+        finally:
+            # 必ずコンテキストをクリア（次のリクエストへの混入を防ぐ）
+            structlog.contextvars.clear_contextvars()
