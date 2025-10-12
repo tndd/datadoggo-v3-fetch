@@ -34,8 +34,18 @@ async def lifespan(app: FastAPI):
         log_level=settings.log_level,
         log_format=settings.log_format,
         log_file_path=settings.log_file_path,
+        webhook_urls=settings.webhook_urls if settings.webhook_urls else None,
+        webhook_min_level=settings.webhook_min_level,
+        webhook_timeout=settings.webhook_timeout,
     )
     logger.info("application_startup", version=__version__)
+
+    if settings.webhook_urls:
+        logger.info(
+            "webhook_configured",
+            webhook_count=len(settings.webhook_urls),
+            min_level=settings.webhook_min_level,
+        )
 
     # フェッチャー起動
     fetcher = FetcherService(settings=settings)

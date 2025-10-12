@@ -75,6 +75,20 @@ class Settings(BaseSettings):
         default=None,
         description="ログファイルパス。未設定なら標準出力のみ",
     )
+    webhook_urls: list[str] = Field(
+        default=[],
+        description="ログ送信先のWebhook URLリスト（Slack/Discord/Teams等）",
+    )
+    webhook_min_level: Literal["debug", "info", "warning", "error"] = Field(
+        default="error",
+        description="Webhookに送信する最小ログレベル",
+    )
+    webhook_timeout: float = Field(
+        default=5.0,
+        ge=1.0,
+        le=30.0,
+        description="Webhook送信時のタイムアウト秒数",
+    )
 
 
 @lru_cache

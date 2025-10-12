@@ -16,6 +16,9 @@ def configure_logging(
     log_level: Literal["debug", "info", "warning", "error"] = "info",
     log_format: Literal["json", "text"] = "json",
     log_file_path: str | None = None,
+    webhook_urls: list[str] | None = None,
+    webhook_min_level: Literal["debug", "info", "warning", "error"] = "error",
+    webhook_timeout: float = 5.0,
 ) -> None:
     """
     アプリケーション全体のロギングを設定する。
@@ -24,6 +27,9 @@ def configure_logging(
         log_level: ログレベル(debug/info/warning/error)
         log_format: ログ出力フォーマット(json/text)
         log_file_path: ログファイルパス(未指定なら標準出力のみ)
+        webhook_urls: Webhook送信先URLリスト
+        webhook_min_level: Webhookに送信する最小ログレベル
+        webhook_timeout: Webhook送信タイムアウト秒数
     """
     # 標準loggingのレベル設定
     numeric_level = getattr(logging, log_level.upper())
@@ -39,6 +45,18 @@ def configure_logging(
         file_handler.setLevel(numeric_level)
         file_handler.setFormatter(logging.Formatter("%(message)s"))
         logging.getLogger().addHandler(file_handler)
+
+    # Webhookハンドラの追加
+    if webhook_urls:
+        from .handlers import AsyncWebhookHandler
+
+        for webhook_url in webhook_urls:
+            webhook_handler = AsyncWebhookHandler(
+                webhook_url=webhook_url,
+                min_level=webhook_min_level,
+                timeout=webhook_timeout,
+            )
+            logging.getLogger().addHandler(webhook_handler)
 
     # structlogのプロセッサチェーン構築
     processors: list[structlog.types.Processor] = [
