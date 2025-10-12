@@ -1,0 +1,6 @@
+fastapi>=0.118.2
+httpx>=0.28.1
+pydantic-settings>=2.11.0
+pydoll-python>=2.9.0
+structlog
+uvicorn[standard]>=0.37.0
