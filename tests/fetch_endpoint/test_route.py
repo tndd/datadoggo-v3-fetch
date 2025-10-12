@@ -70,13 +70,18 @@ async def test_fetch_endpoint_success(monkeypatch: MonkeyPatch) -> None:
         return fake_service
 
     app_module.app.dependency_overrides[app_module.get_fetcher_service] = override
-    transport = ASGITransport(app=app_module.app, lifespan="auto")
     try:
-        async with AsyncClient(transport=transport, base_url="http://test") as client:
-            response = await client.post(
-                "/fetch",
-                json={"url": "https://example.com/", "wait_for_selector": None, "timeout": 10},
-            )
+        async with app_module.lifespan(app_module.app):
+            transport = ASGITransport(app=app_module.app)
+            async with AsyncClient(transport=transport, base_url="http://test") as client:
+                response = await client.post(
+                    "/fetch",
+                    json={
+                        "url": "https://example.com/",
+                        "wait_for_selector": None,
+                        "timeout": 10,
+                    },
+                )
     finally:
         app_module.app.dependency_overrides.clear()
 
@@ -104,13 +109,18 @@ async def test_fetch_endpoint_selector_timeout(monkeypatch: MonkeyPatch) -> None
         return fake_service
 
     app_module.app.dependency_overrides[app_module.get_fetcher_service] = override
-    transport = ASGITransport(app=app_module.app, lifespan="auto")
     try:
-        async with AsyncClient(transport=transport, base_url="http://test") as client:
-            response = await client.post(
-                "/fetch",
-                json={"url": "https://example.com/", "wait_for_selector": "#missing", "timeout": 5},
-            )
+        async with app_module.lifespan(app_module.app):
+            transport = ASGITransport(app=app_module.app)
+            async with AsyncClient(transport=transport, base_url="http://test") as client:
+                response = await client.post(
+                    "/fetch",
+                    json={
+                        "url": "https://example.com/",
+                        "wait_for_selector": "#missing",
+                        "timeout": 5,
+                    },
+                )
     finally:
         app_module.app.dependency_overrides.clear()
 
@@ -134,13 +144,18 @@ async def test_fetch_endpoint_navigation_timeout(monkeypatch: MonkeyPatch) -> No
         return fake_service
 
     app_module.app.dependency_overrides[app_module.get_fetcher_service] = override
-    transport = ASGITransport(app=app_module.app, lifespan="auto")
     try:
-        async with AsyncClient(transport=transport, base_url="http://test") as client:
-            response = await client.post(
-                "/fetch",
-                json={"url": "https://example.com/", "wait_for_selector": None, "timeout": 5},
-            )
+        async with app_module.lifespan(app_module.app):
+            transport = ASGITransport(app=app_module.app)
+            async with AsyncClient(transport=transport, base_url="http://test") as client:
+                response = await client.post(
+                    "/fetch",
+                    json={
+                        "url": "https://example.com/",
+                        "wait_for_selector": None,
+                        "timeout": 5,
+                    },
+                )
     finally:
         app_module.app.dependency_overrides.clear()
 

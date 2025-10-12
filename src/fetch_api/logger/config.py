@@ -54,7 +54,7 @@ def configure_logging(
         file_handler = logging.FileHandler(log_file_path, encoding="utf-8")
         file_handler.setLevel(numeric_level)
         file_handler.setFormatter(logging.Formatter("%(message)s"))
-        setattr(file_handler, "_fetcher_managed_file", True)
+        file_handler._fetcher_managed_file = True  # type: ignore[attr-defined]  # 再設定時の識別用フラグ
         root_logger.addHandler(file_handler)
 
     # Webhookハンドラの追加

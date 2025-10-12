@@ -12,8 +12,8 @@ from pydoll.exceptions import PageLoadTimeout, WaitElementTimeout
 
 from fetch_api.config import Settings
 from fetch_api.fetcher import (
-    BrowserProtocol,
     BrowserNotReadyError,
+    BrowserProtocol,
     FetcherService,
     NavigationTimeoutError,
     SelectorTimeoutError,
@@ -74,13 +74,13 @@ class _FakeTab:
     async def go_to(self, url: str, timeout: int = 300) -> None:
         """URL遷移とイベント発火を模擬する。"""
 
-        self.last_go_to_timeout = timeout
         if url == "about:blank":
             self.reset_calls += 1
             self._current_url = "about:blank"
             self._html = "<html></html>"
             return
 
+        self.last_go_to_timeout = timeout
         if self._raise_on_go_to:
             raise PageLoadTimeout("timeout")
 
