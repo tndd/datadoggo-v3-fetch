@@ -151,11 +151,14 @@ class FetcherService:
             logger.error("fetch_failed_browser_not_ready", url=str(payload.url))
             raise BrowserNotReadyError("ブラウザインスタンスが初期化されていません。")
 
-        timeout_seconds = float(payload.timeout or self._settings.navigation_timeout)
+        navigation_timeout = float(payload.timeout or self._settings.navigation_timeout)
+        selector_timeout = float(
+            payload.timeout if payload.timeout is not None else self._settings.selector_wait_timeout
+        )
         logger.info(
             "fetch_started",
             url=str(payload.url),
-            timeout=timeout_seconds,
+            timeout=navigation_timeout,
             wait_for_selector=payload.wait_for_selector,
         )
 
@@ -165,7 +168,8 @@ class FetcherService:
                 raw_result = await self._collect_with_tab(
                     tab=tab,
                     payload=payload,
-                    timeout_seconds=timeout_seconds,
+                    navigation_timeout=navigation_timeout,
+                    selector_timeout=selector_timeout,
                 )
             finally:
                 await self._release_tab(tab)
@@ -194,7 +198,8 @@ class FetcherService:
         *,
         tab: Tab,
         payload: FetchRequest,
-        timeout_seconds: float,
+        navigation_timeout: float,
+        selector_timeout: float,
     ) -> _FetchResult:
         """タブを使って実際のフェッチ処理を行う。"""
 
@@ -239,24 +244,25 @@ class FetcherService:
                 cast(Any, listener_callback),
                 temporary=False,
             )
-            timeout_arg = max(1, int(math.ceil(timeout_seconds)))
+            navigation_timeout_arg = max(1, int(math.ceil(navigation_timeout)))
             try:
-                await tab.go_to(str(payload.url), timeout=timeout_arg)
+                await tab.go_to(str(payload.url), timeout=navigation_timeout_arg)
             except PageLoadTimeout as exc:
                 logger.warning(
                     "navigation_timeout",
                     url=str(payload.url),
-                    timeout=timeout_arg,
+                    timeout=navigation_timeout_arg,
                     exc_info=exc,
                 )
                 raise NavigationTimeoutError("ページロードがタイムアウトしました。") from exc
 
             if payload.wait_for_selector:
                 selector = payload.wait_for_selector
+                selector_timeout_arg = max(1, int(math.ceil(selector_timeout)))
                 try:
                     await tab.query(
                         selector,
-                        timeout=timeout_arg,
+                        timeout=selector_timeout_arg,
                         find_all=False,
                         raise_exc=True,
                     )
@@ -265,11 +271,11 @@ class FetcherService:
                         "selector_timeout",
                         url=str(payload.url),
                         selector=selector,
-                        timeout=timeout_arg,
+                        timeout=selector_timeout_arg,
                         exc_info=exc,
                     )
                     raise SelectorTimeoutError(
-                        f"セレクタの出現を{timeout_arg}秒待ちましたが見つかりません。"
+                        f"セレクタの出現を{selector_timeout_arg}秒待ちましたが見つかりません。"
                     ) from exc
                 except ElementNotFound as exc:
                     logger.warning(
@@ -290,7 +296,7 @@ class FetcherService:
                     status_code = response_future.result()
                 else:
                     status_code = await asyncio.wait_for(
-                        response_future, timeout=max(1.0, timeout_seconds)
+                        response_future, timeout=max(1.0, navigation_timeout)
                     )
             except asyncio.TimeoutError:
                 status_code = 0

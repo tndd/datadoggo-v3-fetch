@@ -70,16 +70,14 @@ async def test_fetch_endpoint_success(monkeypatch: MonkeyPatch) -> None:
         return fake_service
 
     app_module.app.dependency_overrides[app_module.get_fetcher_service] = override
-    await fake_service.startup()
+    transport = ASGITransport(app=app_module.app, lifespan="auto")
     try:
-        transport = ASGITransport(app=app_module.app)
         async with AsyncClient(transport=transport, base_url="http://test") as client:
             response = await client.post(
                 "/fetch",
                 json={"url": "https://example.com/", "wait_for_selector": None, "timeout": 10},
             )
     finally:
-        await fake_service.shutdown()
         app_module.app.dependency_overrides.clear()
 
     assert response.status_code == 200
@@ -106,16 +104,14 @@ async def test_fetch_endpoint_selector_timeout(monkeypatch: MonkeyPatch) -> None
         return fake_service
 
     app_module.app.dependency_overrides[app_module.get_fetcher_service] = override
-    await fake_service.startup()
+    transport = ASGITransport(app=app_module.app, lifespan="auto")
     try:
-        transport = ASGITransport(app=app_module.app)
         async with AsyncClient(transport=transport, base_url="http://test") as client:
             response = await client.post(
                 "/fetch",
                 json={"url": "https://example.com/", "wait_for_selector": "#missing", "timeout": 5},
             )
     finally:
-        await fake_service.shutdown()
         app_module.app.dependency_overrides.clear()
 
     assert response.status_code == 408
@@ -138,16 +134,14 @@ async def test_fetch_endpoint_navigation_timeout(monkeypatch: MonkeyPatch) -> No
         return fake_service
 
     app_module.app.dependency_overrides[app_module.get_fetcher_service] = override
-    await fake_service.startup()
+    transport = ASGITransport(app=app_module.app, lifespan="auto")
     try:
-        transport = ASGITransport(app=app_module.app)
         async with AsyncClient(transport=transport, base_url="http://test") as client:
             response = await client.post(
                 "/fetch",
                 json={"url": "https://example.com/", "wait_for_selector": None, "timeout": 5},
             )
     finally:
-        await fake_service.shutdown()
         app_module.app.dependency_overrides.clear()
 
     assert response.status_code == 504

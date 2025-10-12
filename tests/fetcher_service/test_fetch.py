@@ -13,6 +13,7 @@ from pydoll.exceptions import PageLoadTimeout, WaitElementTimeout
 from fetch_api.config import Settings
 from fetch_api.fetcher import (
     BrowserProtocol,
+    BrowserNotReadyError,
     FetcherService,
     NavigationTimeoutError,
     SelectorTimeoutError,
@@ -44,6 +45,8 @@ class _FakeTab:
         self._current_url = "about:blank"
         self.reset_calls = 0
         self.simulate_redirect = False  # テストから設定できるようpublicに
+        self.last_go_to_timeout: int | None = None
+        self.last_query_timeout: int | None = None
 
     async def enable_network_events(self) -> None:
         """pydoll互換のダミー実装。"""
@@ -71,6 +74,7 @@ class _FakeTab:
     async def go_to(self, url: str, timeout: int = 300) -> None:
         """URL遷移とイベント発火を模擬する。"""
 
+        self.last_go_to_timeout = timeout
         if url == "about:blank":
             self.reset_calls += 1
             self._current_url = "about:blank"
@@ -92,6 +96,7 @@ class _FakeTab:
     ) -> object | None:
         """セレクタ探索のダミー実装。"""
 
+        self.last_query_timeout = timeout
         if self._selector_should_fail:
             raise WaitElementTimeout("not found")
         return object()
@@ -292,3 +297,81 @@ async def test_fetch_with_redirect() -> None:
     assert response.html == "<html><body>redirected</body></html>"
     assert str(response.final_url) == "https://example.com/new"
     assert response.title == "New Page"
+
+
+@pytest.mark.asyncio
+async def test_fetch_selector_timeout_uses_settings_default() -> None:
+    # docs:
+    # - 目的: payload.timeout未指定時に設定のselector_wait_timeoutが使われることを確認
+    # - 検証観点: go_toはnavigation_timeout、queryはselector_wait_timeoutで呼ばれる
+    tab = _FakeTab(
+        html="<html></html>",
+        final_url="https://example.com",
+        status_code=200,
+    )
+    service = _build_service(tab)
+    await service.startup()
+    try:
+        request = FetchRequest.model_validate(
+            {
+                "url": "https://example.com",
+                "wait_for_selector": "#content",
+                "timeout": None,
+            }
+        )
+        await service.fetch(request)
+    finally:
+        await service.shutdown()
+
+    assert tab.last_go_to_timeout == 30  # navigation_timeoutのデフォルト値
+    assert tab.last_query_timeout == 15  # selector_wait_timeoutのデフォルト値
+
+
+@pytest.mark.asyncio
+async def test_fetch_selector_timeout_respects_per_request_timeout() -> None:
+    # docs:
+    # - 目的: リクエスト個別のtimeoutがgo_to/query双方に反映されることを確認
+    # - 検証観点: timeout=12.3指定時にceilされた値が利用される
+    tab = _FakeTab(
+        html="<html></html>",
+        final_url="https://example.com",
+        status_code=200,
+    )
+    service = _build_service(tab)
+    await service.startup()
+    try:
+        request = FetchRequest.model_validate(
+            {
+                "url": "https://example.com",
+                "wait_for_selector": "#content",
+                "timeout": 12.3,
+            }
+        )
+        await service.fetch(request)
+    finally:
+        await service.shutdown()
+
+    assert tab.last_go_to_timeout == 13
+    assert tab.last_query_timeout == 13
+
+
+@pytest.mark.asyncio
+async def test_fetch_raises_when_not_started() -> None:
+    # docs:
+    # - 目的: startup未実行でfetchするとBrowserNotReadyErrorとなることを確認
+    # - 検証観点: guard節の動作
+    tab = _FakeTab(
+        html="<html></html>",
+        final_url="https://example.com",
+    )
+    service = _build_service(tab)
+
+    request = FetchRequest.model_validate(
+        {
+            "url": "https://example.com",
+            "wait_for_selector": None,
+            "timeout": None,
+        }
+    )
+    with pytest.raises(BrowserNotReadyError):
+        await service.fetch(request)
