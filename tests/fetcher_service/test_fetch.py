@@ -8,7 +8,7 @@ from typing import Any, cast
 
 import pytest
 from pydoll.browser.tab import Tab
-from pydoll.exceptions import PageLoadTimeout, WaitElementTimeout
+from pydoll.exceptions import ElementNotFound, PageLoadTimeout, WaitElementTimeout
 
 from fetch_api.config import Settings
 from fetch_api.fetcher import (
@@ -32,13 +32,16 @@ class _FakeTab:
         status_code: int = 200,
         title: str = "fake title",
         selector_should_fail: bool = False,
+        selector_not_found: bool = False,
         raise_on_go_to: bool = False,
+        custom_network_events: list[dict[str, Any]] | None = None,
     ) -> None:
         self._html = html
         self._final_url = final_url
         self._status_code = status_code
         self._title = title
         self._selector_should_fail = selector_should_fail
+        self._selector_not_found = selector_not_found
         self._raise_on_go_to = raise_on_go_to
         self._callbacks: dict[int, Callable[[dict[str, Any]], Awaitable[Any]]] = {}
         self._callback_seq = 0
@@ -47,6 +50,7 @@ class _FakeTab:
         self.simulate_redirect = False  # テストから設定できるようpublicに
         self.last_go_to_timeout: int | None = None
         self.last_query_timeout: int | None = None
+        self._custom_network_events = custom_network_events
 
     async def enable_network_events(self) -> None:
         """pydoll互換のダミー実装。"""
@@ -99,6 +103,8 @@ class _FakeTab:
         self.last_query_timeout = timeout
         if self._selector_should_fail:
             raise WaitElementTimeout("not found")
+        if self._selector_not_found:
+            raise ElementNotFound("element not found")
         return object()
 
     @property
@@ -122,6 +128,13 @@ class _FakeTab:
         """クローズ呼び出しを無視。"""
 
     async def _emit_network_response(self) -> None:
+        # カスタムイベントが指定されている場合はそれを発火
+        if self._custom_network_events is not None:
+            for event in self._custom_network_events:
+                for callback in list(self._callbacks.values()):
+                    await callback(event)
+            return
+
         # リダイレクトをシミュレートする場合、301→200の順でイベント発火
         if self.simulate_redirect:
             redirect_event = {
@@ -375,3 +388,197 @@ async def test_fetch_raises_when_not_started() -> None:
     )
     with pytest.raises(BrowserNotReadyError):
         await service.fetch(request)
+
+
+@pytest.mark.asyncio
+async def test_fetch_selector_not_found() -> None:
+    # docs:
+    # - 目的: ElementNotFoundが発生した場合にSelectorTimeoutErrorへ変換されること
+    # - 検証観点: ElementNotFoundの伝播とタブリセットの実行
+    tab = _FakeTab(
+        html="<html></html>",
+        final_url="https://example.com",
+        status_code=200,
+        selector_not_found=True,
+    )
+    service = _build_service(tab)
+    await service.startup()
+    try:
+        request = FetchRequest.model_validate(
+            {
+                "url": "https://example.com",
+                "wait_for_selector": "#missing-element",
+                "timeout": 2.0,
+            }
+        )
+        with pytest.raises(SelectorTimeoutError, match="セレクタに一致する要素が見つかりません"):
+            await service.fetch(request)
+    finally:
+        await service.shutdown()
+
+    assert tab.reset_calls >= 1
+
+
+@pytest.mark.asyncio
+async def test_fetch_filters_non_document_network_events() -> None:
+    # docs:
+    # - 目的: Document以外のリソース種別のネットワークイベントが無視されること
+    # - 検証観点: type="Image"や"Stylesheet"等がフィルタされ、Documentのみが処理される
+    custom_events = [
+        # CSSファイルのイベント(無視されるべき)
+        {
+            "params": {
+                "response": {"status": 200},
+                "type": "Stylesheet",
+            }
+        },
+        # 画像のイベント(無視されるべき)
+        {
+            "params": {
+                "response": {"status": 200},
+                "type": "Image",
+            }
+        },
+        # XHRのイベント(無視されるべき)
+        {
+            "params": {
+                "response": {"status": 200},
+                "type": "XHR",
+            }
+        },
+        # Documentイベント(処理されるべき)
+        {
+            "params": {
+                "response": {"status": 201},
+                "type": "Document",
+            }
+        },
+    ]
+    tab = _FakeTab(
+        html="<html><body>filtered</body></html>",
+        final_url="https://example.com",
+        status_code=201,
+        custom_network_events=custom_events,
+    )
+    service = _build_service(tab)
+    await service.startup()
+    try:
+        request = FetchRequest.model_validate(
+            {
+                "url": "https://example.com",
+                "wait_for_selector": None,
+                "timeout": 5.0,
+            }
+        )
+        response = await service.fetch(request)
+    finally:
+        await service.shutdown()
+
+    # Documentイベントのステータスコード(201)が取得されること
+    assert response.status_code == 201
+
+
+@pytest.mark.asyncio
+async def test_fetch_handles_malformed_network_events() -> None:
+    # docs:
+    # - 目的: 不正な形式のネットワークイベントが安全に無視されること
+    # - 検証観点: params欠落、response欠落、type不正等の防御コードの動作
+    custom_events = [
+        # params欠落(無視されるべき)
+        {"invalid": "event"},
+        # params.response欠落(無視されるべき)
+        {
+            "params": {
+                "type": "Document",
+            }
+        },
+        # params.typeが文字列でない(無視されるべき)
+        {
+            "params": {
+                "response": {"status": 400},
+                "type": 12345,
+            }
+        },
+        # 正常なイベント
+        {
+            "params": {
+                "response": {"status": 202},
+                "type": "Document",
+            }
+        },
+    ]
+    tab = _FakeTab(
+        html="<html><body>safe</body></html>",
+        final_url="https://example.com",
+        status_code=202,
+        custom_network_events=custom_events,
+    )
+    service = _build_service(tab)
+    await service.startup()
+    try:
+        request = FetchRequest.model_validate(
+            {
+                "url": "https://example.com",
+                "wait_for_selector": None,
+                "timeout": 5.0,
+            }
+        )
+        response = await service.fetch(request)
+    finally:
+        await service.shutdown()
+
+    # 正常なイベントのステータスコードが取得されること
+    assert response.status_code == 202
+
+
+@pytest.mark.asyncio
+async def test_fetch_redirect_updates_future_correctly() -> None:
+    # docs:
+    # - 目的: リダイレクト時にfutureが複数回更新され、最終ステータスが取得されること
+    # - 検証観点: 301→302→200のような多段リダイレクトで最終値(200)が返る
+    custom_events = [
+        # 最初のリダイレクト
+        {
+            "params": {
+                "response": {"status": 301},
+                "type": "Document",
+            }
+        },
+        # 2回目のリダイレクト
+        {
+            "params": {
+                "response": {"status": 302},
+                "type": "Document",
+            }
+        },
+        # 最終ページ
+        {
+            "params": {
+                "response": {"status": 200},
+                "type": "Document",
+            }
+        },
+    ]
+    tab = _FakeTab(
+        html="<html><body>final page</body></html>",
+        final_url="https://example.com/final",
+        status_code=200,
+        custom_network_events=custom_events,
+    )
+    service = _build_service(tab)
+    await service.startup()
+    try:
+        request = FetchRequest.model_validate(
+            {
+                "url": "https://example.com/start",
+                "wait_for_selector": None,
+                "timeout": 5.0,
+            }
+        )
+        response = await service.fetch(request)
+    finally:
+        await service.shutdown()
+
+    # 最終ページのステータスコード(200)が返ること
+    assert response.status_code == 200
+    assert response.html == "<html><body>final page</body></html>"
