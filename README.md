@@ -65,6 +65,71 @@ curl -s -X POST http://localhost:8000/fetch \
 - `timeout` はページロードおよび待機の上限秒数です。未指定の場合は設定値 (`FETCHER_NAVIGATION_TIMEOUT`) が利用されます。
 - レスポンスの `html` は取得したDOM全体、`elapsed_ms` は処理時間(ミリ秒)を示します。
 
+## ログとWebhook通知
+
+本アプリケーションはstructlogによる構造化ログを出力します。環境変数でログレベルやフォーマットを制御できます。
+
+### ログ設定
+
+```bash
+# ログレベル（debug/info/warning/error、デフォルト: info）
+export FETCHER_LOG_LEVEL=info
+
+# ログ出力フォーマット（json/text、デフォルト: json）
+export FETCHER_LOG_FORMAT=json
+
+# ログファイルパス（未設定なら標準出力のみ）
+export FETCHER_LOG_FILE_PATH=/var/log/fetch_api.log
+```
+
+### Webhook通知設定
+
+ERROR/WARNINGレベルのログをSlack/Discord/Teams等に通知できます。
+
+```bash
+# Webhook URLリスト（JSON配列形式）
+export FETCHER_WEBHOOK_URLS='["https://hooks.slack.com/services/YOUR/WEBHOOK/URL"]'
+
+# Webhookに送信する最小ログレベル（デフォルト: error）
+export FETCHER_WEBHOOK_MIN_LEVEL=error
+
+# Webhook送信タイムアウト秒数（デフォルト: 5.0）
+export FETCHER_WEBHOOK_TIMEOUT=5.0
+```
+
+**Slack通知の例:**
+```bash
+export FETCHER_WEBHOOK_URLS='["https://hooks.slack.com/services/T00000000/B00000000/XXXXXXXXXXXX"]'
+export FETCHER_WEBHOOK_MIN_LEVEL=error
+uv run uvicorn fetch_api.main:app --reload
+```
+
+**複数サービスへの同時通知:**
+```bash
+export FETCHER_WEBHOOK_URLS='["https://hooks.slack.com/...", "https://discord.com/api/webhooks/..."]'
+```
+
+### ログ出力例
+
+**JSON形式:**
+```json
+{
+  "message": "fetch_completed",
+  "url": "https://example.com",
+  "status_code": 200,
+  "elapsed_ms": 1234.56,
+  "request_id": "uuid-xxxx-xxxx",
+  "timestamp": "2025-10-10T15:00:00.123456Z",
+  "level": "info",
+  "logger": "fetch_api.fetcher"
+}
+```
+
+**テキスト形式:**
+```
+2025-10-10 15:00:00 [info     ] fetch_completed url=https://example.com status_code=200 elapsed_ms=1234.56
+```
+
 ## テスト
 
 ```bash

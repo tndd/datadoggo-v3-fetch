@@ -18,7 +18,10 @@ from pydoll.browser.tab import Tab
 from pydoll.exceptions import ElementNotFound, PageLoadTimeout, WaitElementTimeout
 
 from .config import Settings
+from .logger import get_logger
 from .models import FetchRequest, FetchResponse
+
+logger = get_logger(__name__)
 
 
 class FetcherError(RuntimeError):
@@ -98,13 +101,19 @@ class FetcherService:
             if self._started:
                 return
 
-            browser = self._browser_factory()
-            exit_stack = AsyncExitStack()
-            entered_browser = await exit_stack.enter_async_context(browser)
-            self._browser = entered_browser
-            self._exit_stack = exit_stack
-            self._initial_tab = await self._browser.start()
-            self._started = True
+            logger.info("browser_startup_started")
+            try:
+                browser = self._browser_factory()
+                exit_stack = AsyncExitStack()
+                entered_browser = await exit_stack.enter_async_context(browser)
+                self._browser = entered_browser
+                self._exit_stack = exit_stack
+                self._initial_tab = await self._browser.start()
+                self._started = True
+                logger.info("browser_startup_completed")
+            except Exception as exc:
+                logger.error("browser_startup_failed", exc_info=exc)
+                raise
 
     async def shutdown(self) -> None:
         """アプリ終了時にブラウザとタブを片付ける。"""
@@ -113,6 +122,7 @@ class FetcherService:
             if not self._started:
                 return
 
+            logger.info("browser_shutdown_started")
             tabs_to_close: list[Tab] = []
             if self._initial_tab is not None:
                 tabs_to_close.append(self._initial_tab)
@@ -132,14 +142,22 @@ class FetcherService:
             self._browser = None
 
             self._started = False
+            logger.info("browser_shutdown_completed")
 
     async def fetch(self, payload: FetchRequest) -> FetchResponse:
         """入力に従ってHTMLを取得し、Pydanticレスポンスへまとめる。"""
 
         if not self._started or self._browser is None:
+            logger.error("fetch_failed_browser_not_ready", url=str(payload.url))
             raise BrowserNotReadyError("ブラウザインスタンスが初期化されていません。")
 
         timeout_seconds = float(payload.timeout or self._settings.navigation_timeout)
+        logger.info(
+            "fetch_started",
+            url=str(payload.url),
+            timeout=timeout_seconds,
+            wait_for_selector=payload.wait_for_selector,
+        )
 
         async with self._semaphore:
             tab = await self._acquire_tab()
@@ -154,6 +172,12 @@ class FetcherService:
 
         elapsed_ms = raw_result.elapsed_ms
         timestamp = datetime.now(tz=timezone.utc)
+        logger.info(
+            "fetch_completed",
+            url=str(payload.url),
+            status_code=raw_result.status_code,
+            elapsed_ms=round(elapsed_ms, 2),
+        )
         return FetchResponse.model_validate(
             {
                 "html": raw_result.html,
@@ -219,6 +243,12 @@ class FetcherService:
             try:
                 await tab.go_to(str(payload.url), timeout=timeout_arg)
             except PageLoadTimeout as exc:
+                logger.warning(
+                    "navigation_timeout",
+                    url=str(payload.url),
+                    timeout=timeout_arg,
+                    exc_info=exc,
+                )
                 raise NavigationTimeoutError("ページロードがタイムアウトしました。") from exc
 
             if payload.wait_for_selector:
@@ -231,10 +261,23 @@ class FetcherService:
                         raise_exc=True,
                     )
                 except WaitElementTimeout as exc:
+                    logger.warning(
+                        "selector_timeout",
+                        url=str(payload.url),
+                        selector=selector,
+                        timeout=timeout_arg,
+                        exc_info=exc,
+                    )
                     raise SelectorTimeoutError(
                         f"セレクタの出現を{timeout_arg}秒待ちましたが見つかりません。"
                     ) from exc
                 except ElementNotFound as exc:
+                    logger.warning(
+                        "selector_not_found",
+                        url=str(payload.url),
+                        selector=selector,
+                        exc_info=exc,
+                    )
                     raise SelectorTimeoutError(
                         "セレクタに一致する要素が見つかりません。"
                     ) from exc

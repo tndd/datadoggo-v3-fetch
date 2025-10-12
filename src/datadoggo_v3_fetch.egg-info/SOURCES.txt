@@ -10,3 +10,8 @@ src/fetch_api/config.py
 src/fetch_api/fetcher.py
 src/fetch_api/main.py
 src/fetch_api/models.py
+src/fetch_api/logger/__init__.py
+src/fetch_api/logger/config.py
+src/fetch_api/logger/formatters.py
+src/fetch_api/logger/handlers.py
+src/fetch_api/logger/middleware.py

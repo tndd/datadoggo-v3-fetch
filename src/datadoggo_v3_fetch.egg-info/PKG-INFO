@@ -5,6 +5,8 @@ Summary: 汎用bot対策を考慮したフェッチAPIサーバー
 Requires-Python: >=3.10
 Description-Content-Type: text/markdown
 Requires-Dist: fastapi>=0.118.2
+Requires-Dist: httpx>=0.28.1
 Requires-Dist: pydantic-settings>=2.11.0
 Requires-Dist: pydoll-python>=2.9.0
+Requires-Dist: structlog
 Requires-Dist: uvicorn[standard]>=0.37.0
